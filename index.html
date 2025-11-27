@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>術後護理小幫手</title>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        nude: {
+                            50: '#F9F8F6',
+                            100: '#F2F0EB',
+                            200: '#E6E2DB',
+                            300: '#D4CFC5',
+                            800: '#5C5552',
+                            900: '#433E3C',
+                        },
+                        morandi: {
+                            blue: '#7A8F9F',       /* 莫蘭迪灰藍 */
+                            blueLight: '#E8EFF5',
+                            rose: '#C59D9D',       /* 乾燥玫瑰 */
+                            roseLight: '#F7EBEB',
+                            green: '#94A396',      /* 鼠尾草綠 (藥物標籤用) */
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
+        
+        body { 
+            font-family: 'Noto Sans TC', sans-serif; 
+            background-color: #F2F0EB; /* Nude-100 */
+            color: #433E3C; /* Nude-900 */
+        }
+        
+        /* 自定義藥丸樣式 - 保持真實度但增加一點質感 */
+        .pill-capsule-green-white {
+            background: linear-gradient(90deg, #5D8F76 50%, #F5F5F5 50%);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .pill-capsule-yellow-red {
+            background: linear-gradient(90deg, #E6C25B 50%, #D66A6A 50%);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .pill-tablet-yellow {
+            background-color: #F3E8A6;
+            box-shadow: inset 0 -2px 4px rgba(0,0,0,0.05);
+        }
+        .pill-tablet-pink {
+            background-color: #F0C4D3;
+            box-shadow: inset 0 -2px 4px rgba(0,0,0,0.05);
+        }
+
+        /* 隱藏滾動條但保持功能 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // 圖標組件
+        const Icons = {
+            Clock: ({className}) => <i data-lucide="clock" className={className || "w-5 h-5"}></i>,
+            Calendar: ({className}) => <i data-lucide="calendar" className={className || "w-5 h-5"}></i>,
+            AlertCircle: ({className}) => <i data-lucide="alert-circle" className={className || "w-5 h-5"}></i>,
+            CheckCircle: ({className}) => <i data-lucide="check-circle" className={className || "w-5 h-5"}></i>,
+            Pill: ({className}) => <i data-lucide="pill" className={className || "w-5 h-5"}></i>,
+            Thermometer: ({className}) => <i data-lucide="thermometer" className={className || "w-5 h-5"}></i>,
+            Droplets: ({className}) => <i data-lucide="droplets" className={className || "w-5 h-5"}></i>,
+            Shield: ({className}) => <i data-lucide="shield" className={className || "w-5 h-5"}></i>,
+            ChevronDown: ({className}) => <i data-lucide="chevron-down" className={className || "w-5 h-5"}></i>,
+            ChevronUp: ({className}) => <i data-lucide="chevron-up" className={className || "w-5 h-5"}></i>,
+            Sparkles: ({className}) => <i data-lucide="sparkles" className={className || "w-5 h-5"}></i>,
+            Heart: ({className}) => <i data-lucide="heart-handshake" className={className || "w-5 h-5"}></i>,
+        };
+
+        // 藥物資料庫
+        const medications = [
+            {
+                id: 'anti-inflammatory',
+                name: '消炎藥 (抗生素)',
+                desc: '預防傷口感染，務必吃完療程。',
+                type: 'capsule-green-white',
+                schedule: '5天份',
+                frequency: '三餐飯後',
+                important: true
+            },
+            {
+                id: 'stomach',
+                name: '胃藥',
+                desc: '保護腸胃，減少藥物刺激。',
+                type: 'tablet-pink',
+                schedule: '5天份',
+                frequency: '三餐飯後',
+                important: false
+            },
+            {
+                id: 'painkiller',
+                name: '止痛藥',
+                desc: '舒緩疼痛，不痛可不吃。',
+                type: 'tablet-yellow',
+                schedule: '5天份',
+                frequency: '三餐飯後',
+                important: false
+            },
+            {
+                id: 'hemostatic',
+                name: '止血消腫藥',
+                desc: '幫助止血與消腫，只需吃前兩天。',
+                type: 'capsule-yellow-red',
+                schedule: '前2天',
+                frequency: '三餐飯後',
+                important: true
+            }
+        ];
+
+        // 內容資料
+        const contentData = {
+            eyebag: {
+                title: '眼袋手術',
+                color: 'morandi-blue',
+                preOp: [
+                    '手術前一週停用保健食品 (銀杏、人蔘、維骨力、魚油、薑黃、維他命E等)。',
+                    '手術前一晚請洗頭、洗澡，當日不需帶換洗衣物。',
+                    '手術當日請勿化妝、勿擦保養品 (霜、乳、油類不可)。',
+                    '不要戴隱形眼鏡，可戴眼鏡。',
+                    '請穿著寬鬆衣物，勿穿高跟鞋。',
+                    '請勿自行開車/騎車，建議搭乘大眾運輸或親友接送。'
+                ],
+                medsNote: '若眼睛乾澀、紅癢，可使用提供的眼藥水，一日 2-3 次，每次 1-2 滴。',
+                woundCare: [
+                    '傷口已貼美容膠與膚色膠帶固定加壓。',
+                    '若對膠帶過敏(癢、不舒服)，請將膠帶與美容膠撕除。',
+                    '若膠帶撕除導致傷口暴露，需進行清潔換藥。',
+                    '清潔方式：棉棒沾生理食鹽水，輕輕滾過傷口 (單一方向，不可來回)。',
+                    '清潔後用乾棉棒擦乾，塗抹薄薄一層藥膏。',
+                    '換藥頻率：早晚各一次 (髒掉或濕掉隨時加強)。'
+                ],
+                iceCare: {
+                    instruction: '術後一週內需勤勞冰敷。',
+                    method: '冰敷袋冷凍後使用，務必隔著乾淨紗布或毛巾，不可直接接觸皮膚。',
+                    position: '冰敷於眼周區域，坐著休息為佳。'
+                }
+            },
+            neck: {
+                title: '天鵝頸手術',
+                color: 'morandi-rose',
+                preOp: [
+                    '手術前一週停用保健食品 (活通血路藥物)。',
+                    '手術前一晚徹底清潔洗澡洗頭。',
+                    '手術當日全素顏，勿擦任何保養品。',
+                    '穿著寬鬆好穿脫衣物 (避免套頭式)。',
+                    '請勿攜帶貴重物品。'
+                ],
+                medsNote: '無特別額外藥水，請按時服用口服藥。',
+                woundCare: [
+                    '傷口有加壓固定膠帶。',
+                    '若皮膚發癢過敏，請撕除膠帶與美容膠。',
+                    '傷口暴露時需換藥：棉棒沾食鹽水滾動清潔 (單一方向)。',
+                    '等待乾燥或擦乾後，塗抹藥膏。',
+                    '換藥頻率：早晚各一次。'
+                ],
+                iceCare: {
+                    instruction: '術後一週皆需冰敷，消腫較快。',
+                    method: '冰敷袋需隔紗布/毛巾。找有靠背沙發，雙手拿冰敷袋冰敷輪廓線。',
+                    position: '坐在有靠背的沙發，雙手持冰敷袋貼合輪廓線/頸部位置。'
+                }
+            }
+        };
+
+        // UI 組件：藥丸顯示
+        const PillVisual = ({ type }) => {
+            let className = "w-8 h-4 inline-block mr-4 flex-shrink-0 ";
+            if (type === 'capsule-green-white') className += "rounded-full pill-capsule-green-white";
+            if (type === 'capsule-yellow-red') className += "rounded-full pill-capsule-yellow-red";
+            if (type === 'tablet-yellow') className += "rounded-[40%] pill-tablet-yellow border border-yellow-200/50";
+            if (type === 'tablet-pink') className += "rounded-full pill-tablet-pink border border-pink-200/50 w-4 h-4 mx-2"; 
+
+            return <div className={className}></div>;
+        };
+
+        // UI 組件：冰敷計時器
+        const IceTimer = ({ activeTab }) => {
+            const [timeLeft, setTimeLeft] = useState(15 * 60); 
+            const [isActive, setIsActive] = useState(false);
+            const [mode, setMode] = useState('ice'); // 'ice' or 'rest'
+
+            // Theme colors based on active tab
+            const btnColor = activeTab === 'eyebag' ? 'bg-morandi-blue text-white' : 'bg-morandi-rose text-white';
+            const ringColor = activeTab === 'eyebag' ? 'text-morandi-blue' : 'text-morandi-rose';
+
+            useEffect(() => {
+                let interval = null;
+                if (isActive && timeLeft > 0) {
+                    interval = setInterval(() => {
+                        setTimeLeft(timeLeft - 1);
+                    }, 1000);
+                } else if (timeLeft === 0) {
+                    setIsActive(false);
+                    if(mode === 'ice') {
+                        alert("冰敷結束！請休息 1-2 小時。");
+                        setMode('rest');
+                        setTimeLeft(60 * 60); 
+                    } else {
+                        alert("休息結束，可以準備下一次冰敷囉！");
+                        setMode('ice');
+                        setTimeLeft(15 * 60);
+                    }
+                }
+                return () => clearInterval(interval);
+            }, [isActive, timeLeft, mode]);
+
+            const toggleTimer = () => setIsActive(!isActive);
+            const resetTimer = () => {
+                setIsActive(false);
+                setMode('ice');
+                setTimeLeft(15 * 60);
+            };
+
+            const formatTime = (seconds) => {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            };
+
+            return (
+                <div className="bg-nude-50 rounded-3xl p-8 shadow-sm border border-nude-200 mt-6 text-center">
+                    <h3 className="text-lg font-bold text-nude-800 flex items-center justify-center gap-2 mb-2 tracking-wide">
+                        <Icons.Clock className="text-nude-800 opacity-70"/> 
+                        {mode === 'ice' ? '冰敷計時' : '休息時間'}
+                    </h3>
+                    <div className={`text-6xl font-light font-mono my-6 ${ringColor}`}>
+                        {formatTime(timeLeft)}
+                    </div>
+                    <p className="text-nude-800 text-sm mb-6 opacity-70">
+                        {mode === 'ice' ? '建議放鬆心情，閉目養神' : '請讓皮膚休息，避免凍傷'}
+                    </p>
+                    <div className="flex justify-center gap-4">
+                        <button 
+                            onClick={toggleTimer}
+                            className={`px-8 py-3 rounded-full font-medium transition-all shadow-md hover:shadow-lg transform active:scale-95 ${isActive ? 'bg-nude-300 text-nude-800' : btnColor}`}
+                        >
+                            {isActive ? '暫停' : '開始計時'}
+                        </button>
+                        <button 
+                            onClick={resetTimer}
+                            className="px-6 py-3 rounded-full font-medium text-nude-800 bg-white border border-nude-200 hover:bg-nude-50 transition-all"
+                        >
+                            重置
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // UI 組件：優雅的手風琴區塊
+        const AccordionItem = ({ title, icon, children, isOpen, onClick, activeTab }) => {
+            const activeColor = activeTab === 'eyebag' ? 'text-morandi-blue' : 'text-morandi-rose';
+            const bgActive = activeTab === 'eyebag' ? 'bg-morandi-blue/10' : 'bg-morandi-rose/10';
+
+            return (
+                <div className="border-b border-nude-200 last:border-0">
+                    <button 
+                        className={`w-full py-5 px-6 flex items-center justify-between bg-white hover:bg-nude-50 transition-all duration-300 text-left group`}
+                        onClick={onClick}
+                    >
+                        <div className="flex items-center gap-4">
+                            <span className={`p-2.5 rounded-xl transition-colors duration-300 ${isOpen ? bgActive + ' ' + activeColor : 'bg-nude-100 text-nude-800'}`}>
+                                {icon}
+                            </span>
+                            <span className={`text-lg font-medium tracking-wide transition-colors ${isOpen ? 'text-nude-900' : 'text-nude-800'}`}>
+                                {title}
+                            </span>
+                        </div>
+                        <span className={`transform transition-transform duration-300 ${isOpen ? 'rotate-180 text-nude-800' : 'text-nude-300'}`}>
+                            <Icons.ChevronDown />
+                        </span>
+                    </button>
+                    <div 
+                        className={`overflow-hidden transition-all duration-500 ease-in-out ${isOpen ? 'max-h-[1200px] opacity-100' : 'max-h-0 opacity-0'}`}
+                    >
+                        <div className="p-6 pt-0 text-nude-800 leading-8 bg-white">
+                            {children}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('eyebag');
+            const [openSections, setOpenSections] = useState({
+                preop: false,
+                meds: true,
+                wound: false,
+                ice: false
+            });
+
+            const currentContent = contentData[activeTab];
+            
+            // Morandi Colors Mapping
+            const themeClasses = activeTab === 'eyebag' 
+                ? { bg: 'bg-morandi-blue', text: 'text-morandi-blue', lightBg: 'bg-morandi-blueLight', border: 'border-morandi-blue/30' }
+                : { bg: 'bg-morandi-rose', text: 'text-morandi-rose', lightBg: 'bg-morandi-roseLight', border: 'border-morandi-rose/30' };
+
+            const toggleSection = (section) => {
+                setOpenSections(prev => ({
+                    ...prev,
+                    [section]: !prev[section]
+                }));
+            };
+
+            useEffect(() => {
+                lucide.createIcons();
+            }, [activeTab, openSections]);
+
+            return (
+                <div className="max-w-md mx-auto min-h-screen bg-nude-100 pb-20 relative shadow-2xl overflow-hidden font-sans">
+                    
+                    {/* Header Image/Banner Area */}
+                    <div className={`relative px-6 pt-12 pb-16 transition-colors duration-700 ease-in-out ${themeClasses.bg}`}>
+                        <div className="absolute top-0 left-0 w-full h-full bg-white opacity-10 mix-blend-overlay"></div>
+                        <div className="relative z-10">
+                            <h2 className="text-white/80 text-sm tracking-[0.2em] uppercase mb-2">Post-Op Care</h2>
+                            <h1 className="text-3xl text-white font-medium tracking-wide flex items-center gap-3">
+                                術後護理指南
+                            </h1>
+                            <p className="text-white/90 mt-3 font-light leading-relaxed">
+                                親愛的貴賓，<br/>願這份指南陪伴您度過舒適的修復期。
+                            </p>
+                        </div>
+
+                        {/* Elegant Tab Switcher */}
+                        <div className="absolute -bottom-8 left-6 right-6 h-16 bg-white rounded-2xl shadow-lg p-1.5 flex items-center">
+                            <button 
+                                onClick={() => setActiveTab('eyebag')}
+                                className={`flex-1 h-full rounded-xl flex items-center justify-center gap-2 transition-all duration-300 ${activeTab === 'eyebag' ? 'bg-morandi-blue text-white shadow-md' : 'text-nude-800 hover:bg-nude-50'}`}
+                            >
+                                <span className="text-sm font-medium tracking-wide">眼袋手術</span>
+                            </button>
+                            <button 
+                                onClick={() => setActiveTab('neck')}
+                                className={`flex-1 h-full rounded-xl flex items-center justify-center gap-2 transition-all duration-300 ${activeTab === 'neck' ? 'bg-morandi-rose text-white shadow-md' : 'text-nude-800 hover:bg-nude-50'}`}
+                            >
+                                <span className="text-sm font-medium tracking-wide">天鵝頸手術</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Content Container */}
+                    <div className="mt-16 px-5 space-y-5">
+                        
+                        {/* 1. 術前須知 */}
+                        <div className="bg-white rounded-3xl shadow-sm border border-white overflow-hidden">
+                            <AccordionItem 
+                                title="術前小提醒" 
+                                icon={<Icons.Calendar />}
+                                isOpen={openSections.preop}
+                                onClick={() => toggleSection('preop')}
+                                activeTab={activeTab}
+                            >
+                                <ul className="space-y-4 mt-2">
+                                    {currentContent.preOp.map((item, idx) => (
+                                        <li key={idx} className="flex items-start gap-4 text-[15px] text-nude-800 font-light">
+                                            <span className={`mt-2 min-w-[6px] h-[6px] rounded-full ${themeClasses.bg}`}></span>
+                                            <span className="leading-relaxed">{item}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </AccordionItem>
+                        </div>
+
+                        {/* 2. 用藥指南 */}
+                        <div className="bg-white rounded-3xl shadow-sm border border-white overflow-hidden">
+                            <AccordionItem 
+                                title="口服藥與藥品" 
+                                icon={<Icons.Pill />}
+                                isOpen={openSections.meds}
+                                onClick={() => toggleSection('meds')}
+                                activeTab={activeTab}
+                            >
+                                <div className="space-y-5">
+                                    <div className="bg-nude-50 p-5 rounded-2xl border border-nude-200/50 text-nude-800">
+                                        <div className="font-medium flex items-center gap-2 mb-3 text-morandi-green">
+                                            <Icons.AlertCircle /> <span className="text-nude-900">用藥原則</span>
+                                        </div>
+                                        <ul className="list-disc pl-5 space-y-2 text-sm font-light text-nude-800 opacity-90">
+                                            <li>一天三次，三餐飯後服用。</li>
+                                            <li>若未正常用餐，兩次服藥需間隔 4 小時以上（建議吃點小東西墊胃）。</li>
+                                            <li><strong className="font-medium">消炎藥、胃藥務必吃完。</strong></li>
+                                        </ul>
+                                    </div>
+
+                                    {/* 藥物列表 */}
+                                    <div className="grid gap-3">
+                                        {medications.map(med => (
+                                            <div key={med.id} className="group relative flex items-center bg-white p-4 rounded-2xl border border-nude-200 hover:border-nude-300 transition-all hover:shadow-sm">
+                                                <PillVisual type={med.type} />
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="flex justify-between items-baseline mb-1">
+                                                        <h4 className="font-medium text-nude-900 truncate pr-2">{med.name}</h4>
+                                                        {med.important && <span className="text-[10px] bg-morandi-rose text-white px-2 py-0.5 rounded-full font-medium tracking-wider">必吃</span>}
+                                                    </div>
+                                                    <p className="text-xs text-nude-800 opacity-60 mb-2 truncate">{med.desc}</p>
+                                                    <div className="flex gap-2 text-[11px] text-nude-800 font-medium tracking-wide">
+                                                        <span className="bg-nude-50 px-2 py-1 rounded text-nude-800/70">{med.schedule}</span>
+                                                        <span className="bg-nude-50 px-2 py-1 rounded text-nude-800/70">{med.frequency}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    {/* 特殊藥水提示 */}
+                                    {activeTab === 'eyebag' && (
+                                        <div className={`flex items-start gap-3 ${themeClasses.lightBg} p-4 rounded-2xl text-nude-800 text-sm mt-2`}>
+                                            <div className="mt-0.5 opacity-60"><Icons.Droplets /></div>
+                                            <div>
+                                                <span className={`font-medium block mb-1 ${themeClasses.text}`}>眼藥水使用</span>
+                                                <span className="font-light opacity-90">若眼睛紅癢不適，一日 2-3 次，每次 1-2 滴。無不適可不點。</span>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </AccordionItem>
+                        </div>
+
+                        {/* 3. 傷口照護 */}
+                        <div className="bg-white rounded-3xl shadow-sm border border-white overflow-hidden">
+                            <AccordionItem 
+                                title="傷口清潔與換藥" 
+                                icon={<Icons.Shield />}
+                                isOpen={openSections.wound}
+                                onClick={() => toggleSection('wound')}
+                                activeTab={activeTab}
+                            >
+                                <div className="space-y-6">
+                                    <div className="relative pl-6 border-l border-nude-200 space-y-8 my-4">
+                                        {currentContent.woundCare.map((step, i) => (
+                                            <div key={i} className="relative">
+                                                <div className={`absolute -left-[19px] top-1.5 w-3 h-3 rounded-full border-2 border-white ring-1 ring-nude-200 ${themeClasses.bg}`}></div>
+                                                <p className="text-[15px] text-nude-800 font-light leading-relaxed">{step}</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="bg-nude-50 p-4 rounded-xl text-sm text-nude-800 font-light flex gap-3 items-center">
+                                        <div className="p-2 bg-white rounded-full text-nude-300 shadow-sm"><Icons.Heart /></div>
+                                        <div>
+                                            <span className="font-medium block mb-0.5">換藥包內容</span>
+                                            <span className="opacity-70">棉花棒、生理食鹽水、藥膏 (鹽酸四環素 Tetra)</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </AccordionItem>
+                        </div>
+
+                        {/* 4. 冰敷指南與計時器 */}
+                        <div className="bg-white rounded-3xl shadow-sm border border-white overflow-hidden">
+                            <AccordionItem 
+                                title="冰敷計時器" 
+                                icon={<Icons.Thermometer />}
+                                isOpen={openSections.ice}
+                                onClick={() => toggleSection('ice')}
+                                activeTab={activeTab}
+                            >
+                                <div className="space-y-4">
+                                    <p className={`text-sm ${themeClasses.text} font-medium tracking-wide`}>
+                                        <span className="inline-block mr-2 opacity-70">✦</span>
+                                        {currentContent.iceCare.instruction}
+                                    </p>
+                                    <div className="text-[15px] leading-relaxed text-nude-800 font-light space-y-4">
+                                        <div className="flex gap-3">
+                                            <span className="flex-shrink-0 w-10 text-xs font-medium uppercase tracking-wider opacity-40 mt-1">Method</span>
+                                            <p>{currentContent.iceCare.method}</p>
+                                        </div>
+                                        <div className="flex gap-3">
+                                            <span className="flex-shrink-0 w-10 text-xs font-medium uppercase tracking-wider opacity-40 mt-1">Pose</span>
+                                            <p>{currentContent.iceCare.position}</p>
+                                        </div>
+                                    </div>
+                                    
+                                    <IceTimer activeTab={activeTab}/>
+                                </div>
+                            </AccordionItem>
+                        </div>
+
+                    </div>
+                    
+                    <footer className="text-center text-nude-300 text-[10px] tracking-widest uppercase py-10 opacity-60">
+                        Design for Healing & Comfort
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
